@@ -5,7 +5,7 @@ locals {
 
   # Hash of the app sources: a code change produces a new image tag and a rollout.
   src_hash = substr(sha1(join("", [
-    for f in sort(fileset(local.app_dir, "{pom.xml,src/**}")) : filesha1("${local.app_dir}/${f}")
+    for f in sort(setunion(fileset(local.app_dir, "pom.xml"), fileset(local.app_dir, "src/**"))) : filesha1("${local.app_dir}/${f}")
   ])), 0, 12)
 
   # Direct (non-GitOps) mode only: with GitOps the image comes from k8s/envs/local/values.yaml.
