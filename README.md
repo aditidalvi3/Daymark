@@ -1,0 +1,157 @@
+# Daymark
+
+A mobile-friendly habit tracker, served by a Spring Boot app and used as a DevOps portfolio project
+(CI/CD, containers, Kubernetes, observability).
+
+**Stack:** Java 21, Spring Boot 3.3, Spring Data JPA, PostgreSQL, Flyway, Actuator + Micrometer/Prometheus.
+
+## Features
+
+- Add habits and mark them complete for the day
+- Daily or weekday schedules
+- Measurable, timer and avoid habits
+- Routines, notes and reminder times
+- 30-day completion heatmap
+- JSON backup with **Export**, restore with **Import** (replaces the current habits)
+- Installable as a PWA through the browser's **Add to Home Screen** option
+
+Start the app using the instructions below, then open `http://localhost:8080/`.
+
+## Login
+
+The app has a single account. The page, habit API and metrics need it; health checks stay public.
+Set `APP_PASSWORD` and `APP_REMEMBER_KEY` (there are no defaults); `APP_USERNAME` defaults to `admin`.
+
+- **Compose:** `cp .env.example .env`, then fill it in.
+- **Maven:** export the variables before `mvn spring-boot:run`.
+- **Kubernetes:** Terraform generates them. Run `make app-password` to see the password.
+- **Scripts:** use HTTP Basic, for example `curl -u admin:$APP_PASSWORD localhost:8080/api/habits`.
+- **Smoke test against Compose:** `make smoke APP_URL=http://localhost:8080 APP_PASSWORD=...`
+
+"Keep me signed in" lasts 30 days. Five wrong passwords block that address for 15 minutes (counted per app instance). Sign out from the profile dialog. Use HTTPS for any non-local deployment.
+
+## Data and limitations
+
+- The login protects the server, not the copy of habits cached on a device. The installed app still opens offline.
+
+- Habits and their daily history are saved in PostgreSQL. Offline you can view the last loaded copy, but changes need a connection. Forest, moods, companion and timer stay in the browser.
+- Browser reminders need notification permission and Daymark open.
+- Location reminders, watch widgets and social challenges are not included.
+
+## Run locally
+
+```bash
+# everything in containers
+docker compose up --build
+
+# Compose and the kind cluster both use port 8080, so run only one at a time.
+# Compose ports are reachable from this machine only.
+
+# or: only the database in Docker, app via Maven
+docker compose up -d db
+cd app && mvn spring-boot:run
+```
+
+## Test
+
+```bash
+cd app && mvn verify     # unit tests + MockMvc integration tests (H2, no Docker needed)
+```
+
+## API
+
+All endpoints need the login. Scripts can use HTTP Basic.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/habits` | List habits with their history |
+| PUT | `/api/habits/{id}` | Create or update a habit |
+| DELETE | `/api/habits/{id}` | Delete a habit and its history |
+| PUT | `/api/habits/{id}/logs/{date}` | Record a day |
+| POST | `/api/habits/import` | Import into an empty server |
+
+Ops endpoints: `/actuator/health`, `/actuator/health/liveness`, `/actuator/health/readiness`, `/actuator/prometheus`.
+
+## Configuration
+
+| Env var       | Default                                  |
+|---------------|------------------------------------------|
+| `DB_URL`      | `jdbc:postgresql://localhost:5432/tasks` |
+| `DB_USERNAME` | `tasks`                                  |
+| `DB_PASSWORD` | `tasks`                                  |
+
+## Local Kubernetes (kind + Terraform + Helm)
+
+Terraform creates a 2-node kind cluster, installs ingress-nginx, builds the image,
+loads it into the cluster and deploys the Helm chart in `k8s/helm/daymark`
+(app + bundled PostgreSQL, with a generated DB password).
+
+**Prerequisites:** Docker, [kind](https://kind.sigs.k8s.io/), Terraform >= 1.6, kubectl.
+
+```bash
+make up          # ~3-5 min the first time
+make smoke       # health check + save/read/delete a habit
+make status      # pods in all namespaces
+make down        # destroy everything
+```
+
+App URL: `http://daymark.localtest.me:8080` (`*.localtest.me` resolves to 127.0.0.1, so no hosts-file edits).
+
+```bash
+export KUBECONFIG=$(terraform -chdir=infra/terraform output -raw kubeconfig_path)
+kubectl -n daymark get pods
+```
+
+To deploy the CI-built GHCR image instead of building locally, copy
+`infra/terraform/terraform.tfvars.example` to `terraform.tfvars` and set
+`build_local_image = false`, `image_repository` and `image_tag`.
+
+## GitOps with Argo CD
+
+```
+git push ─► GitHub Actions ─► build, test, scan ─► push image to GHCR
+                                      │
+                                      └─► commit new image tag to k8s/envs/local/values.yaml
+                                                         │
+                          Argo CD (in the kind cluster) polls Git ─► syncs the Helm chart ─► rolling update
+```
+
+Terraform installs Argo CD and one `Application` pointing at `k8s/helm/daymark` plus
+`k8s/envs/local/values.yaml`. After that, **Git is the source of truth**: merging to `main`
+is the deployment, and manual drift in the cluster is reverted (`selfHeal`). The DB password
+is generated by Terraform and stored only as a cluster Secret, never in Git.
+
+Requirements: the repo is pushed to GitHub, CI has run once on `main` (so the image and the
+tag commit exist), and the GHCR package is public (or add an image pull secret).
+
+```bash
+make down                                          # if you used the direct mode before
+make up-gitops REPO=https://github.com/<you>/daymark
+make argocd-password                               # user: admin
+open http://argocd.localtest.me:8080
+```
+
+If `main` is protected, allow `github-actions[bot]` to bypass the rule for the tag-bump commit
+(or change the `gitops-bump` job to open a PR instead).
+
+## Monitoring (Prometheus + Grafana)
+
+Terraform installs `kube-prometheus-stack` (Prometheus Operator, Prometheus, Grafana, kube-state-metrics;
+Alertmanager and node-exporter are off to keep it light on kind). The app chart ships its own monitoring objects
+when `monitoring.enabled=true`:
+
+| Object | What it does |
+|--------|--------------|
+| `ServiceMonitor` | Scrapes `/actuator/prometheus` on every pod every 15 s |
+| `PrometheusRule` | Alerts: `DaymarkDown`, `DaymarkHighErrorRate` (5xx > 5 % for 5 m), `DaymarkHighLatencyP95` (> 500 ms for 5 m) |
+| Dashboard `ConfigMap` | "Daymark" dashboard, auto-loaded by Grafana's sidecar |
+
+```bash
+make grafana-password        # user: admin
+open http://grafana.localtest.me:8080
+make traffic                 # fills the dashboard with data
+make prometheus              # Prometheus UI on localhost:9090 -> Alerts tab
+```
+
+The dashboard shows healthy pods, request rate by status, 5xx ratio, p50/p95/p99 latency, JVM heap and CPU per pod.
+Set `enable_monitoring = false` in `terraform.tfvars` if you are short on RAM (the stack needs roughly 1.5 GB extra).

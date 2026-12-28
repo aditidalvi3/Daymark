@@ -1,0 +1,48 @@
+replicaCount: 2
+
+image:
+  repository: daymark
+  tag: ""            # defaults to .Chart.AppVersion
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: true
+  className: nginx
+  host: daymark.localtest.me   # *.localtest.me resolves to 127.0.0.1
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 384Mi
+  limits:
+    memory: 768Mi
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+auth:
+  username: admin
+  existingSecret: ""  # Secret with keys `username`, `password`, `remember-key` (Terraform creates one)
+  password: ""        # only used when existingSecret is empty (then required)
+  rememberKey: ""     # only used when existingSecret is empty (then required)
+
+# Bundled single-node PostgreSQL, meant for local/dev use only.
+# For real environments, disable it and point the app at a managed database.
+postgres:
+  enabled: true
+  image: postgres:16-alpine
+  database: tasks
+  username: tasks
+  existingSecret: ""  # name of a Secret with keys `username` and `password` (Terraform creates one)
+  password: ""        # only used when existingSecret is empty (then required)
+  storage: 1Gi
+
+# Requires the Prometheus Operator CRDs (installed by kube-prometheus-stack).
+monitoring:
+  enabled: false
+  interval: 15s

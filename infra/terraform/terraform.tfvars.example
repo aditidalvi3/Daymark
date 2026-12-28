@@ -1,0 +1,15 @@
+# Copy to terraform.tfvars to override defaults.
+
+# http_port = 80
+
+# Pull the CI-built image from GHCR instead of building locally:
+# build_local_image = false
+# image_repository  = "ghcr.io/<your-github-user>/daymark"
+# image_tag         = "<commit-sha>"
+
+# GitOps with Argo CD (the repo must be pushed to GitHub, and the GHCR package must be public):
+# enable_gitops = true
+# git_repo_url  = "https://github.com/<your-github-user>/daymark"
+
+# Skip Prometheus/Grafana if your machine is short on RAM:
+# enable_monitoring = false

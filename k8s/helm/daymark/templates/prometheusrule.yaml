@@ -1,0 +1,45 @@
+{{- if .Values.monitoring.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "daymark.fullname" . }}
+  labels:
+    {{- include "daymark.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: {{ .Chart.Name }}.rules
+      rules:
+        - alert: DaymarkDown
+          expr: sum(up{job={{ include "daymark.fullname" . | quote }}}) == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: Daymark has no healthy scrape targets
+            description: Prometheus has not been able to scrape any Daymark pod for 2 minutes.
+
+        - alert: DaymarkHighErrorRate
+          expr: |
+            sum(rate(http_server_requests_seconds_count{application={{ .Chart.Name | quote }},status=~"5..",uri!~"/actuator.*"}[5m]))
+              /
+            sum(rate(http_server_requests_seconds_count{application={{ .Chart.Name | quote }},uri!~"/actuator.*"}[5m]))
+              > 0.05
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: Daymark 5xx error ratio is above 5%
+            description: "{{ `{{ $value | humanizePercentage }}` }} of requests failed with 5xx over the last 5 minutes."
+
+        - alert: DaymarkHighLatencyP95
+          expr: |
+            histogram_quantile(0.95,
+              sum by (le) (rate(http_server_requests_seconds_bucket{application={{ .Chart.Name | quote }},uri!~"/actuator.*"}[5m]))
+            ) > 0.5
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: Daymark p95 latency is above 500 ms
+            description: "p95 latency is {{ `{{ $value | humanizeDuration }}` }} over the last 5 minutes."
+{{- end }}

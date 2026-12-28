@@ -1,0 +1,12 @@
+{{- if .Values.monitoring.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "daymark.fullname" . }}-dashboard
+  labels:
+    {{- include "daymark.labels" . | nindent 4 }}
+    grafana_dashboard: "1"   # picked up by the Grafana sidecar
+data:
+  daymark.json: |-
+    {{- .Files.Get "files/daymark-dashboard.json" | nindent 4 }}
+{{- end }}

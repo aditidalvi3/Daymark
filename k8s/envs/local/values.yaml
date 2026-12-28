@@ -1,0 +1,21 @@
+# Environment values for the local cluster, synced by Argo CD.
+# The CI "gitops-bump" job rewrites image.repository and image.tag on every push to main.
+replicaCount: 2
+
+image:
+  repository: ghcr.io/OWNER/daymark
+  tag: latest
+  pullPolicy: IfNotPresent
+
+ingress:
+  host: daymark.localtest.me
+
+auth:
+  existingSecret: daymark-auth   # created by Terraform
+
+postgres:
+  enabled: true
+  existingSecret: daymark-db   # created by Terraform, never stored in Git
+
+monitoring:
+  enabled: true   # ServiceMonitor, alert rules and Grafana dashboard (needs kube-prometheus-stack)

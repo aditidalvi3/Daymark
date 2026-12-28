@@ -1,0 +1,26 @@
+{{- if .Values.monitoring.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "daymark.fullname" . }}
+  labels:
+    {{- include "daymark.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "daymark.selectorLabels" . | nindent 6 }}
+  namespaceSelector:
+    matchNames:
+      - {{ .Release.Namespace }}
+  endpoints:
+    - port: http
+      path: /actuator/prometheus
+      basicAuth:
+        username:
+          name: {{ include "daymark.authSecretName" . }}
+          key: username
+        password:
+          name: {{ include "daymark.authSecretName" . }}
+          key: password
+      interval: {{ .Values.monitoring.interval }}
+{{- end }}
