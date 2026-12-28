@@ -1,5 +1,8 @@
 package com.example.daymark.controller;
 
+import com.example.daymark.repository.HabitLogRepository;
+import com.example.daymark.repository.HabitRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -29,6 +32,19 @@ class HabitControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private HabitRepository habits;
+
+    @Autowired
+    private HabitLogRepository logs;
+
+    // Other test classes share this in-memory database.
+    @BeforeEach
+    void emptyDatabase() {
+        logs.deleteAll();
+        habits.deleteAll();
+    }
 
     @Test
     void saveLogListAndDelete() throws Exception {
